@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin - Fanzz</title>
+    <style>
+        :root { 
+            --primary: #007aff; 
+            --bg: #000; 
+            --card: #1c1c1e; 
+            --success: #34c759; 
+            --danger: #ff3b30;
+            --info: #5856d6;
+            --warning: #ff9500;
+        }
+        
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        
+        body { 
+            margin: 0; background: var(--bg); color: white; 
+            font-family: -apple-system, sans-serif; padding-bottom: 100px;
+        }
+
+        .container { max-width: 600px; margin: auto; padding: 25px; animation: fadeIn 0.6s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        h2 { font-size: 28px; margin-bottom: 30px; display: flex; align-items: center; gap: 10px; }
+        .section-title { color: var(--primary); font-size: 13px; text-transform: uppercase; letter-spacing: 1px; margin: 30px 0 10px 5px; font-weight: bold; }
+
+        .card-edit { background: var(--card); border-radius: 20px; padding: 20px; margin-bottom: 20px; border: 1px solid #333; }
+        
+        label { font-size: 11px; color: #8e8e93; margin: 10px 0 5px 5px; display: block; }
+        input { 
+            width: 100%; padding: 14px; border-radius: 12px; border: none; 
+            background: #2c2c2e; color: white; margin-bottom: 10px; outline: none; font-size: 14px;
+        }
+        input:focus { background: #3a3a3c; border: 1px solid var(--primary); }
+
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+        /* BUTTONS */
+        button { 
+            width: 100%; padding: 15px; border-radius: 14px; border: none; 
+            font-weight: bold; cursor: pointer; transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1); font-size: 14px;
+        }
+        button:active { transform: scale(0.95); opacity: 0.8; }
+
+        .btn-lock { background: var(--danger); color: white; margin-bottom: 10px; }
+        .btn-unlock { background: var(--success); color: white; }
+        .btn-home { background: rgba(52, 199, 89, 0.15); color: var(--success); margin-top: 10px; }
+        .btn-msg { background: var(--primary); color: white; margin-top: 10px; }
+        .btn-web { background: rgba(88, 86, 214, 0.15); color: var(--info); margin-top: 10px; }
+        .btn-all { background: white; color: black; padding: 20px; font-size: 16px; margin-top: 30px; box-shadow: 0 10px 30px rgba(255,255,255,0.1); }
+
+        #status { 
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+            padding: 12px 25px; border-radius: 30px; display: none; z-index: 1000;
+            font-weight: bold; box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+            animation: slideDown 0.4s ease;
+        }
+        @keyframes slideDown { from { top: -50px; } to { top: 20px; } }
+    </style>
+</head>
+<body>
+
+    <div id="status"></div>
+
+    <div class="container">
+        <h2>🛡️ Admin Panel</h2>
+
+        <div class="section-title">Keamanan & Akses User</div>
+        <div class="card-edit">
+            <button class="btn-lock" onclick="setLockStatus(true)">🔒 Kunci User Dashboard</button>
+            <button class="btn-unlock" onclick="setLockStatus(false)">🔓 Buka Kunci Dashboard</button>
+        </div>
+
+        <div class="section-title">Konten Halaman Home</div>
+        <div class="card-edit">
+            <label>Judul Aplikasi</label>
+            <input type="text" id="appTitle" placeholder="Fanzz Store">
+            <label>Link Foto 1 (Atas)</label>
+            <input type="text" id="img1" placeholder="https://...">
+            <label>Link Foto 2 (Tengah)</label>
+            <input type="text" id="img2" placeholder="https://...">
+            <label>Link Foto 3 (Bawah)</label>
+            <input type="text" id="img3" placeholder="https://...">
+            <button class="btn-home" onclick="saveHomeOnly()">💾 Simpan Konten Home</button>
+        </div>
+
+        <div class="section-title">Pesan Banner Dashboard (iOS Style)</div>
+        <div class="card-edit">
+            <label>Isi Pesan Notifikasi</label>
+            <input type="text" id="autoMsg" placeholder="Pesan melayang di HP user...">
+            <button class="btn-msg" onclick="sendAutoMessage()">🚀 Kirim Notifikasi Sekarang</button>
+            <button onclick="clearMessage()" style="background:none; color:var(--danger); font-size:12px; margin-top:10px; width: auto;">Hapus Pesan dari Dashboard</button>
+        </div>
+
+        <div class="section-title">Edit 4 Tombol Website</div>
+        <div id="buttons-editor"></div>
+        <div class="card-edit" style="background:transparent; border:none; padding:0;">
+            <button class="btn-web" onclick="saveWebOnly()">🔗 Simpan Konfigurasi Website</button>
+        </div>
+
+        <button class="btn-all" onclick="saveAll()">SYNC SEMUA DATA SEKARANG</button>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        // GANTI DENGAN CONFIG FIREBASE ANDA
+        const firebaseConfig = {
+            apiKey: "AIzaSyCAbeMz27lJlUYVy6H63kDBvg3eoKMlDCo",
+    authDomain: "fanzz-5ee83.firebaseapp.com",
+    projectId: "fanzz-5ee83",
+    storageBucket: "fanzz-5ee83.firebasestorage.app",
+    messagingSenderId: "926456459633",
+    appId: "1:926456459633:web:3f50d9aa8b614ea8ebc6d0",
+    measurementId: "G-854DLDJWCP"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        // Render input 4 tombol otomatis
+        const editor = document.getElementById('buttons-editor');
+        for(let i=1; i<=4; i++) {
+            editor.innerHTML += `
+                <div class="card-edit" style="margin-bottom: 10px;">
+                    <b style="color:var(--primary); font-size: 13px;">Website Slot ${i}</b>
+                    <div class="grid-2">
+                        <input type="text" id="btn${i}_name" placeholder="Nama">
+                        <input type="text" id="btn${i}_icon" placeholder="URL Icon">
+                    </div>
+                    <input type="text" id="btn${i}_link" placeholder="URL Link" style="margin-bottom:0;">
+                </div>`;
+        }
+
+        // --- FUNGSI-FUNGSI ---
+
+        window.setLockStatus = async (status) => {
+            try {
+                await setDoc(doc(db, "app_data", "content"), { isLocked: status }, { merge: true });
+                showToast(status ? "DASHBOARD DIKUNCI!" : "AKSES DIBUKA!", status ? "var(--danger)" : "var(--success)");
+            } catch (e) { alert(e.message); }
+        };
+
+        window.saveHomeOnly = async () => {
+            try {
+                await setDoc(doc(db, "app_data", "content"), {
+                    title: document.getElementById('appTitle').value,
+                    img1: document.getElementById('img1').value,
+                    img2: document.getElementById('img2').value,
+                    img3: document.getElementById('img3').value
+                }, { merge: true });
+                showToast("Home Updated!", "var(--success)");
+            } catch (e) { alert(e.message); }
+        };
+
+        window.saveWebOnly = async () => {
+            try {
+                const links = {};
+                for(let i=1; i<=4; i++) {
+                    links[`btn${i}`] = {
+                        name: document.getElementById(`btn${i}_name`).value,
+                        icon: document.getElementById(`btn${i}_icon`).value,
+                        link: document.getElementById(`btn${i}_link`).value
+                    };
+                }
+                await setDoc(doc(db, "app_data", "content"), { links: links }, { merge: true });
+                showToast("Website Updated!", "var(--info)");
+            } catch (e) { alert(e.message); }
+        };
+
+        window.sendAutoMessage = async () => {
+            const msg = document.getElementById('autoMsg').value;
+            if(!msg) return alert("Pesan kosong!");
+            try {
+                await setDoc(doc(db, "app_data", "content"), {
+                    user_message: { text: msg, timestamp: Date.now() }
+                }, { merge: true });
+                showToast("Notifikasi Terkirim!", "var(--primary)");
+            } catch (e) { alert(e.message); }
+        };
+
+        window.clearMessage = async () => {
+            try {
+                await setDoc(doc(db, "app_data", "content"), { user_message: null }, { merge: true });
+                showToast("Banner Dihapus!", "var(--danger)");
+            } catch (e) { alert(e.message); }
+        };
+
+        window.saveAll = async () => {
+            try {
+                const data = {
+                    title: document.getElementById('appTitle').value,
+                    img1: document.getElementById('img1').value,
+                    img2: document.getElementById('img2').value,
+                    img3: document.getElementById('img3').value,
+                    links: {}
+                };
+                for(let i=1; i<=4; i++) {
+                    data.links[`btn${i}`] = {
+                        name: document.getElementById(`btn${i}_name`).value,
+                        icon: document.getElementById(`btn${i}_icon`).value,
+                        link: document.getElementById(`btn${i}_link`).value
+                    };
+                }
+                await setDoc(doc(db, "app_data", "content"), data, { merge: true });
+                showToast("Semua Data Sinkron!", "var(--primary)");
+            } catch (e) { alert(e.message); }
+        };
+
+        function showToast(text, color) {
+            const el = document.getElementById('status');
+            el.innerText = text;
+            el.style.background = color;
+            el.style.display = "block";
+            setTimeout(() => { el.style.display = "none"; }, 3000);
+        }
+    </script>
+</body>
+</html>
